@@ -73,11 +73,11 @@ async function main() {
       continue
     }
 
-    console.log(`${tag}: 未到账（${final.message || final.outcome}），转人工拖滑块...`)
+    console.log(`${tag}: 未到账（${final.message || final.outcome}）→ 弹出浏览器窗口请手拖滑块（10 分钟内有效）`)
     try {
       const retry = await claimDailyPoints({
         access: acct.access, refresh: acct.refresh,
-        headless: false, manualOnly: true, manualTimeoutMs: 5 * 60 * 1000,
+        headless: false, manualOnly: true, manualTimeoutMs: 10 * 60 * 1000,
         channel: 'msedge', playwrightModule: PLAYWRIGHT,
       })
       // 同样以官方状态为准
