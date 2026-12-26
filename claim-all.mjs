@@ -62,33 +62,53 @@ async function main() {
       })
     } catch (e) { final = { outcome: 'failed', message: e.message } }
 
-    if (final.outcome === 'claimed' || final.outcome === 'done') {
-      console.log(`${tag}: ✅ 全自动成功 ${final.outcome === 'claimed' ? '+' + final.grantedPoints : final.message || ''}\n`)
-      results.push({ phone: acct.phone, auto: true, ...final })
+    // 不信返回消息，用官方接口复核（有时报失败其实已到账）
+    let after = null
+    try { after = await claimStatus(acct.access) } catch {}
+    const landed = after?.status === 'claimed'
+    if (landed || final.outcome === 'claimed' || final.outcome === 'done') {
+      const delta = after && st.points != null ? after.points - st.points : null
+      console.log(`${tag}: ✅ 已到账 status=${after?.status} 余额 ${st.points}→${after?.points}${delta != null ? ` (${delta >= 0 ? '+' : ''}${delta})` : ''}\n`)
+      results.push({ phone: acct.phone, auto: true, landed: true, ...final })
       continue
     }
 
-    console.log(`${tag}: SendInput 失败（${final.message || final.outcome}），转人工拖滑块...`)
+    console.log(`${tag}: 未到账（${final.message || final.outcome}），转人工拖滑块...`)
     try {
       const retry = await claimDailyPoints({
         access: acct.access, refresh: acct.refresh,
         headless: false, manualOnly: true, manualTimeoutMs: 5 * 60 * 1000,
         channel: 'msedge', playwrightModule: PLAYWRIGHT,
       })
-      console.log(`${tag}: ${retry.outcome} ${retry.grantedPoints ? '+' + retry.grantedPoints : retry.message || ''}\n`)
-      results.push({ phone: acct.phone, auto: false, ...retry })
+      // 同样以官方状态为准
+      let after2 = null
+      try { after2 = await claimStatus(acct.access) } catch {}
+      if (after2?.status === 'claimed') {
+        console.log(`${tag}: ✅ 人工后已到账 status=claimed 余额 ${st.points}→${after2.points}\n`)
+        results.push({ phone: acct.phone, auto: false, landed: true, ...retry })
+      } else {
+        console.log(`${tag}: 人工后仍未到账 ${retry.outcome} ${retry.message || ''}\n`)
+        results.push({ phone: acct.phone, outcome: 'failed', ...retry })
+      }
     } catch (e) {
-      console.log(`${tag}: 人工也失败 ${e.message}\n`)
-      results.push({ phone: acct.phone, outcome: 'failed', message: e.message })
+      let after3 = null
+      try { after3 = await claimStatus(acct.access) } catch {}
+      if (after3?.status === 'claimed') {
+        console.log(`${tag}: ✅ 异常退出但已到账 余额 ${st.points}→${after3.points}\n`)
+        results.push({ phone: acct.phone, auto: false, landed: true, message: e.message })
+      } else {
+        console.log(`${tag}: 人工也失败 ${e.message}\n`)
+        results.push({ phone: acct.phone, outcome: 'failed', message: e.message })
+      }
     }
   }
 
-  const ok = results.filter((r) => r.outcome === 'claimed' || r.outcome === 'done').length
+  const ok = results.filter((r) => r.landed || r.outcome === 'claimed' || r.outcome === 'done').length
   console.log('=== 总结 ===')
   console.log(`成功 ${ok}/${accounts.length}`)
   for (const r of results) {
-    const mark = r.outcome === 'claimed' || r.outcome === 'done' ? '✅' : '❌'
-    console.log(`  ${mark} ${r.phone}  ${r.outcome}`)
+    const mark = r.landed || r.outcome === 'claimed' || r.outcome === 'done' ? '✅' : '❌'
+    console.log(`  ${mark} ${r.phone}  ${r.outcome || (r.landed ? 'landed' : '')}`)
   }
 }
 

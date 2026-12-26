@@ -27,6 +27,7 @@ async function dragSlider(page, events) {
       let outcome
       if (useSendInput) {
         // SendInput 真实鼠标拖动（isTrusted=true，绕过阿里云对 CDP 合成事件的检测）
+        await page.bringToFront().catch(() => {})
         const winPos = await page.evaluate(() => ({
           x: window.screenX, y: window.screenY,
           dpr: window.devicePixelRatio || 1,
@@ -35,6 +36,7 @@ async function dragSlider(page, events) {
         const screenX = winPos.x + startX * winPos.dpr
         const screenY = winPos.y + winPos.chrome + startY * winPos.dpr
         const screenEndX = winPos.x + endX * winPos.dpr
+        console.error('[sendinput]', JSON.stringify({ winPos, startX: Math.round(startX), startY: Math.round(startY), endX: Math.round(endX), screenX: Math.round(screenX), screenY: Math.round(screenY), screenEndX: Math.round(screenEndX) }))
         const steps = 60
         const psScript = [
           'Add-Type @"',
@@ -108,9 +110,15 @@ async function dragSlider(page, events) {
       attempts.push({ attempt, status: outcome.status, code: Number(outcome.payload?.code) || undefined })
       if (Number(outcome.payload?.code) === 1000201 && attempt < 3) {
         lastRejection = publicError(outcome.payload, `HTTP ${outcome.status}`, outcome.status)
-        await page.waitForFunction(() => window.__raccoonCaptchaState?.ready && !window.__raccoonCaptchaState?.retryPending, null, { timeout: 15_000 })
-        await page.waitForTimeout(650)
-        await page.locator("#raccoon-protocol-captcha-button").click()
+        try {
+          await page.waitForFunction(() => window.__raccoonCaptchaState?.ready && !window.__raccoonCaptchaState?.retryPending, null, { timeout: 8_000 })
+          await page.waitForTimeout(650)
+          await page.locator("#raccoon-protocol-captcha-button").click()
+        } catch {
+          // SDK 停在「验证失败，请刷新」：点刷新按钮重开滑块继续试
+          if (await refresh.isVisible().catch(() => false)) await refresh.click().catch(() => {})
+          await page.waitForTimeout(800)
+        }
         continue
       }
       const result = resultFromClaim(outcome.payload, outcome.status)
