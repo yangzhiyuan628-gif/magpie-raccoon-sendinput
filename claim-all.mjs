@@ -114,7 +114,7 @@ async function main() {
   console.log(`成功 ${ok}/${accounts.length}`)
   for (const r of results) {
     const mark = isOk(r) ? '✅' : '❌'
-    console.log(`  ${mark} ${r.phone}  ${r.outcome || (r.landed ? 'landed' : '')}`)
+    console.log(`  ${mark} ${r.phone}  ${r.landed ? 'landed' : r.outcome || ''}`)
   }
 }
 
